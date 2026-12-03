@@ -15,7 +15,20 @@
             <thead class="table-light">
                 <tr>
                     <th>#</th>
-                    <th>ФИО</th>
+                    <td>
+    <div class="d-flex align-items-center">
+        {% if r.photo_url %}
+            <img src="{{ r.photo_url }}" alt="" class="rounded-circle me-2" 
+                 style="width:40px;height:40px;object-fit:cover;">
+        {% else %}
+            <div class="rounded-circle me-2 d-flex align-items-center justify-content-center bg-light text-muted"
+                 style="width:40px;height:40px;">
+                <i class="bi bi-person"></i>
+            </div>
+        {% endif %}
+        <span class="fw-semibold">{{ r.full_name }}</span>
+    </div>
+</td>
                     <th>Email</th>
                     <th>Телефон</th>
                     <th>Организация</th>

@@ -1,23 +1,25 @@
 ﻿# -*- coding: utf-8 -*-
 """
 Модуль для работы с помещениями.
-Помещения привязаны к лабораториям через laboratory_id.
 """
 
 from flask import Blueprint, render_template, request, redirect, url_for, flash
-from flask_login import login_required
+from flask_login import login_required, current_user
 from database.db import execute_query, execute_insert, execute_update
 
 rooms_bp = Blueprint('rooms', __name__, url_prefix='/rooms')
 
 
+def check_viewer():
+    if current_user.role == 'viewer':
+        flash('У вас нет прав для изменения данных (режим только для чтения)', 'warning')
+        return True
+    return False
+
+
 @rooms_bp.route('/')
 @login_required
 def list_rooms():
-    """
-    Отображает список всех помещений с названием лаборатории.
-    Поддерживает фильтрацию по лаборатории через GET-параметр ?laboratory_id=...
-    """
     laboratory_id = request.args.get('laboratory_id', type=int)
 
     if laboratory_id:
@@ -26,7 +28,7 @@ def list_rooms():
             FROM rooms r
             LEFT JOIN laboratories l ON r.laboratory_id = l.id
             WHERE r.laboratory_id = ?
-            ORDER BY l.name, r.name
+            ORDER BY r.name
         """, (laboratory_id,))
     else:
         rooms = execute_query("""
@@ -36,7 +38,6 @@ def list_rooms():
             ORDER BY l.name, r.name
         """)
 
-    # Получаем список всех лабораторий для фильтра
     laboratories = execute_query("SELECT id, name FROM laboratories ORDER BY name")
 
     return render_template(
@@ -50,7 +51,9 @@ def list_rooms():
 @rooms_bp.route('/add', methods=['GET', 'POST'])
 @login_required
 def add_room():
-    """Добавление нового помещения."""
+    if check_viewer():
+        return redirect(url_for('rooms.list_rooms'))
+
     laboratories = execute_query("SELECT id, name FROM laboratories ORDER BY name")
 
     if request.method == 'POST':
@@ -58,6 +61,7 @@ def add_room():
         laboratory_id = request.form.get('laboratory_id', type=int)
         capacity = request.form.get('capacity', type=int)
         floor = request.form.get('floor', type=int)
+        image_url = request.form.get('image_url', '').strip()
 
         if not name or not laboratory_id:
             flash('Название помещения и лаборатория обязательны', 'danger')
@@ -67,8 +71,8 @@ def add_room():
 
         try:
             execute_insert(
-                "INSERT INTO rooms (name, laboratory_id, capacity, floor) VALUES (?, ?, ?, ?)",
-                (name, laboratory_id, capacity, floor)
+                "INSERT INTO rooms (name, laboratory_id, capacity, floor, image_url) VALUES (?, ?, ?, ?, ?)",
+                (name, laboratory_id, capacity, floor, image_url or None)
             )
             flash('Помещение успешно добавлено', 'success')
             return redirect(url_for('rooms.list_rooms'))
@@ -81,7 +85,9 @@ def add_room():
 @rooms_bp.route('/edit/<int:id>', methods=['GET', 'POST'])
 @login_required
 def edit_room(id):
-    """Редактирование помещения."""
+    if check_viewer():
+        return redirect(url_for('rooms.list_rooms'))
+
     room = execute_query("SELECT * FROM rooms WHERE id = ?", (id,))
     if not room:
         flash('Помещение не найдено', 'warning')
@@ -95,6 +101,7 @@ def edit_room(id):
         laboratory_id = request.form.get('laboratory_id', type=int)
         capacity = request.form.get('capacity', type=int)
         floor = request.form.get('floor', type=int)
+        image_url = request.form.get('image_url', '').strip()
 
         if not name or not laboratory_id:
             flash('Название помещения и лаборатория обязательны', 'danger')
@@ -105,9 +112,9 @@ def edit_room(id):
         try:
             execute_update(
                 """UPDATE rooms 
-                   SET name=?, laboratory_id=?, capacity=?, floor=? 
+                   SET name=?, laboratory_id=?, capacity=?, floor=?, image_url=?
                    WHERE id=?""",
-                (name, laboratory_id, capacity, floor, id)
+                (name, laboratory_id, capacity, floor, image_url or None, id)
             )
             flash('Помещение успешно обновлено', 'success')
             return redirect(url_for('rooms.list_rooms'))
@@ -120,7 +127,8 @@ def edit_room(id):
 @rooms_bp.route('/delete/<int:id>', methods=['POST'])
 @login_required
 def delete_room(id):
-    """Удаление помещения."""
+    if check_viewer():
+        return redirect(url_for('rooms.list_rooms'))
     try:
         execute_update("DELETE FROM rooms WHERE id = ?", (id,))
         flash('Помещение успешно удалено', 'success')

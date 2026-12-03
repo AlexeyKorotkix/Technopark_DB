@@ -1,6 +1,250 @@
 ﻿{% extends "base.html" %}
-{% block title %}Резиденты{% endblock %}
+{% block title %}{{ equipment.name }}{% endblock %}
 
 {% block content %}
-<!-- Пустая страница -->
+<div class="d-flex justify-content-between align-items-center mb-4">
+    <h2>
+        <i class="bi bi-tools"></i> {{ equipment.name }}
+        {% if equipment.status == 'available' %}
+            <span class="badge bg-success fs-6">Доступно</span>
+        {% elif equipment.status == 'in_use' %}
+            <span class="badge bg-warning text-dark fs-6">В использовании</span>
+        {% elif equipment.status == 'maintenance' %}
+            <span class="badge bg-danger fs-6">В ремонте</span>
+        {% else %}
+            <span class="badge bg-secondary fs-6">Списано</span>
+        {% endif %}
+    </h2>
+    <div class="d-flex gap-2">
+        {% if current_user.role != 'viewer' %}
+            <a href="{{ url_for('equipment.edit_equipment', id=equipment.id) }}" class="btn btn-primary">
+                <i class="bi bi-pencil"></i> Редактировать
+            </a>
+        {% endif %}
+        <a href="{{ url_for('equipment.list_equipment') }}" class="btn btn-secondary">
+            <i class="bi bi-arrow-left"></i> К списку
+        </a>
+    </div>
+</div>
+
+<!-- ========== ВКЛАДКИ ========== -->
+<ul class="nav nav-tabs mb-4" id="equipmentTabs" role="tablist">
+    <li class="nav-item" role="presentation">
+        <button class="nav-link active" id="info-tab" data-bs-toggle="tab" data-bs-target="#info" type="button" role="tab">
+            <i class="bi bi-info-circle"></i> Информация
+        </button>
+    </li>
+    <li class="nav-item" role="presentation">
+        <button class="nav-link" id="history-tab" data-bs-toggle="tab" data-bs-target="#history" type="button" role="tab">
+            <i class="bi bi-clock-history"></i> История использования
+        </button>
+    </li>
+    <li class="nav-item" role="presentation">
+        <button class="nav-link" id="sources-tab" data-bs-toggle="tab" data-bs-target="#sources" type="button" role="tab">
+            <i class="bi bi-book"></i> Источники информации
+            {% if sources %}
+                <span class="badge bg-primary ms-1">{{ sources|length }}</span>
+            {% endif %}
+        </button>
+    </li>
+</ul>
+
+<div class="tab-content" id="equipmentTabsContent">
+
+    <!-- ========== ВКЛАДКА 1: ИНФОРМАЦИЯ ========== -->
+    <div class="tab-pane fade show active" id="info" role="tabpanel">
+        <div class="row g-3">
+            {% if equipment.image_url %}
+            <div class="col-md-5">
+                <div class="card border-0 shadow-sm h-100">
+                    <div class="card-body text-center">
+                        <img src="{{ equipment.image_url }}" 
+                             alt="{{ equipment.name }}" 
+                             class="img-fluid rounded equipment-image">
+                    </div>
+                </div>
+            </div>
+            {% endif %}
+
+            <div class="{% if equipment.image_url %}col-md-7{% else %}col-12{% endif %}">
+                <div class="card border-0 shadow-sm h-100">
+                    <div class="card-header bg-white">
+                        <h5 class="mb-0"><i class="bi bi-card-list"></i> Основные характеристики</h5>
+                    </div>
+                    <div class="card-body">
+                        <dl class="row mb-0">
+                            <dt class="col-sm-4">Категория</dt>
+                            <dd class="col-sm-8">{{ equipment.category or '—' }}</dd>
+
+                            <dt class="col-sm-4">Серийный номер</dt>
+                            <dd class="col-sm-8"><code>{{ equipment.serial_number or '—' }}</code></dd>
+
+                            <dt class="col-sm-4">Производитель</dt>
+                            <dd class="col-sm-8">{{ equipment.manufacturer or '—' }}</dd>
+
+                            <dt class="col-sm-4">Дата покупки</dt>
+                            <dd class="col-sm-8">{{ equipment.purchase_date | format_dt('%d.%m.%Y') }}</dd>
+
+                            <dt class="col-sm-4">Цена покупки</dt>
+                            <dd class="col-sm-8">
+                                {% if equipment.purchase_price %}
+                                    {{ "{:,.2f}".format(equipment.purchase_price).replace(',', ' ') }} ₽
+                                {% else %}—{% endif %}
+                            </dd>
+
+                            <dt class="col-sm-4">Лаборатория</dt>
+                            <dd class="col-sm-8">{{ equipment.laboratory_name or '—' }}</dd>
+
+                            <dt class="col-sm-4">Помещение</dt>
+                            <dd class="col-sm-8">{{ equipment.room_name or '—' }}</dd>
+
+                            <dt class="col-sm-4">Примечания</dt>
+                            <dd class="col-sm-8">{{ equipment.notes or '—' }}</dd>
+                        </dl>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- ========== ВКЛАДКА 2: ИСТОРИЯ ========== -->
+    <div class="tab-pane fade" id="history" role="tabpanel">
+        <div class="card border-0 shadow-sm">
+            <div class="table-responsive">
+                <table class="table table-hover mb-0">
+                    <thead class="table-light">
+                        <tr>
+                            <th>Резидент</th>
+                            <th>Начало</th>
+                            <th>Окончание</th>
+                            <th>Цель</th>
+                            <th>Статус</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        {% for u in usage_history %}
+                        <tr>
+                            <td>{{ u.resident_name or '—' }}</td>
+                            <td class="small">{{ u.start_datetime | format_dt('%d.%m.%Y %H:%M') }}</td>
+                            <td class="small">{{ u.end_datetime | format_dt('%d.%m.%Y %H:%M') }}</td>
+                            <td class="small">{{ u.purpose or '—' }}</td>
+                            <td>
+                                {% if u.status == 'active' %}
+                                    <span class="badge bg-warning text-dark">Активна</span>
+                                {% elif u.status == 'completed' %}
+                                    <span class="badge bg-success">Завершена</span>
+                                {% else %}
+                                    <span class="badge bg-secondary">Отменена</span>
+                                {% endif %}
+                            </td>
+                        </tr>
+                        {% else %}
+                        <tr>
+                            <td colspan="5" class="text-center text-muted py-4">История пуста</td>
+                        </tr>
+                        {% endfor %}
+                    </tbody>
+                </table>
+            </div>
+        </div>
+    </div>
+
+    <!-- ========== ВКЛАДКА 3: ИСТОЧНИКИ ========== -->
+    <div class="tab-pane fade" id="sources" role="tabpanel">
+        {% if current_user.role != 'viewer' %}
+        <div class="d-flex justify-content-end mb-3">
+            <a href="{{ url_for('equipment.add_source', id=equipment.id) }}" class="btn btn-primary">
+                <i class="bi bi-plus-circle"></i> Добавить источник
+            </a>
+        </div>
+        {% endif %}
+
+        {% if sources %}
+            <div class="row g-3">
+                {% for src in sources %}
+                <div class="col-md-6">
+                    <div class="card border-0 shadow-sm h-100">
+                        <div class="card-body">
+                            <div class="d-flex justify-content-between align-items-start mb-2">
+                                <h6 class="mb-0">
+                                    {% if src.source_type == 'documentation' %}
+                                        <i class="bi bi-file-earmark-text text-primary"></i>
+                                    {% elif src.source_type == 'method' %}
+                                        <i class="bi bi-journal-bookmark text-success"></i>
+                                    {% elif src.source_type == 'video' %}
+                                        <i class="bi bi-play-circle text-danger"></i>
+                                    {% elif src.source_type == 'article' %}
+                                        <i class="bi bi-newspaper text-info"></i>
+                                    {% else %}
+                                        <i class="bi bi-link-45deg text-secondary"></i>
+                                    {% endif %}
+                                    {{ src.title }}
+                                </h6>
+                                {% if current_user.role != 'viewer' %}
+                                <div class="dropdown">
+                                    <button class="btn btn-sm btn-outline-secondary" data-bs-toggle="dropdown">
+                                        <i class="bi bi-three-dots-vertical"></i>
+                                    </button>
+                                    <ul class="dropdown-menu dropdown-menu-end">
+                                        <li>
+                                            <a class="dropdown-item" href="{{ url_for('equipment.edit_source', id=equipment.id, source_id=src.id) }}">
+                                                <i class="bi bi-pencil"></i> Редактировать
+                                            </a>
+                                        </li>
+                                        <li>
+                                            <form method="POST" action="{{ url_for('equipment.delete_source', id=equipment.id, source_id=src.id) }}" class="delete-form">
+                                                <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                                                <button type="submit" class="dropdown-item text-danger">
+                                                    <i class="bi bi-trash"></i> Удалить
+                                                </button>
+                                            </form>
+                                        </li>
+                                    </ul>
+                                </div>
+                                {% endif %}
+                            </div>
+
+                            {% if src.description %}
+                                <p class="text-muted small mb-2">{{ src.description }}</p>
+                            {% endif %}
+
+                            <a href="{{ src.url }}" target="_blank" rel="noopener noreferrer" class="text-decoration-none small">
+                                <i class="bi bi-box-arrow-up-right"></i> {{ src.url[:60] }}{% if src.url|length > 60 %}...{% endif %}
+                            </a>
+
+                            <div class="mt-2">
+                                {% if src.source_type == 'documentation' %}
+                                    <span class="badge bg-primary">Документация</span>
+                                {% elif src.source_type == 'method' %}
+                                    <span class="badge bg-success">Методичка</span>
+                                {% elif src.source_type == 'video' %}
+                                    <span class="badge bg-danger">Видео</span>
+                                {% elif src.source_type == 'article' %}
+                                    <span class="badge bg-info">Статья</span>
+                                {% else %}
+                                    <span class="badge bg-secondary">Ссылка</span>
+                                {% endif %}
+                            </div>
+                        </div>
+                    </div>
+                </div>
+                {% endfor %}
+            </div>
+        {% else %}
+            <div class="alert alert-light border text-center">
+                <i class="bi bi-book fs-3 text-muted"></i><br>
+                Для этого оборудования пока нет источников информации
+            </div>
+        {% endif %}
+    </div>
+
+</div>
+
+<script>
+// Автоматическое открытие вкладки "Источники" при переходе по ссылке #sources
+if (window.location.hash === '#sources') {
+    var tab = new bootstrap.Tab(document.getElementById('sources-tab'));
+    tab.show();
+}
+</script>
 {% endblock %}

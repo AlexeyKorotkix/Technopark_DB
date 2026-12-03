@@ -1,19 +1,25 @@
 ﻿# -*- coding: utf-8 -*-
 """
-Модуль для работы с резидентами (пользователями технопарка).
+Модуль для работы с резидентами (посетителями технопарка).
 """
 
 from flask import Blueprint, render_template, request, redirect, url_for, flash
-from flask_login import login_required
+from flask_login import login_required, current_user
 from database.db import execute_query, execute_insert, execute_update
 
 residents_bp = Blueprint('residents', __name__, url_prefix='/residents')
 
 
+def check_viewer():
+    if current_user.role == 'viewer':
+        flash('У вас нет прав для изменения данных (режим только для чтения)', 'warning')
+        return True
+    return False
+
+
 @residents_bp.route('/')
 @login_required
 def list_residents():
-    """Отображает список всех резидентов."""
     residents = execute_query("""
         SELECT * FROM residents 
         ORDER BY full_name
@@ -24,7 +30,9 @@ def list_residents():
 @residents_bp.route('/add', methods=['GET', 'POST'])
 @login_required
 def add_resident():
-    """Добавление нового резидента."""
+    if check_viewer():
+        return redirect(url_for('residents.list_residents'))
+
     if request.method == 'POST':
         data = {
             'full_name': request.form.get('full_name', '').strip(),
@@ -32,7 +40,8 @@ def add_resident():
             'phone': request.form.get('phone', '').strip(),
             'organization': request.form.get('organization', '').strip(),
             'role': request.form.get('role', 'student'),
-            'registration_date': request.form.get('registration_date') or None
+            'registration_date': request.form.get('registration_date') or None,
+            'photo_url': request.form.get('photo_url', '').strip()
         }
 
         if not data['full_name']:
@@ -42,12 +51,12 @@ def add_resident():
         try:
             execute_insert("""
                 INSERT INTO residents 
-                (full_name, email, phone, organization, role, registration_date)
-                VALUES (?, ?, ?, ?, ?, ?)
+                (full_name, email, phone, organization, role, registration_date, photo_url)
+                VALUES (?, ?, ?, ?, ?, ?, ?)
             """, (
                 data['full_name'], data['email'] or None,
                 data['phone'] or None, data['organization'] or None,
-                data['role'], data['registration_date']
+                data['role'], data['registration_date'], data['photo_url'] or None
             ))
             flash('Резидент успешно добавлен', 'success')
             return redirect(url_for('residents.list_residents'))
@@ -60,7 +69,9 @@ def add_resident():
 @residents_bp.route('/edit/<int:id>', methods=['GET', 'POST'])
 @login_required
 def edit_resident(id):
-    """Редактирование резидента."""
+    if check_viewer():
+        return redirect(url_for('residents.list_residents'))
+
     res = execute_query("SELECT * FROM residents WHERE id = ?", (id,))
     if not res:
         flash('Резидент не найден', 'warning')
@@ -74,7 +85,8 @@ def edit_resident(id):
             'phone': request.form.get('phone', '').strip(),
             'organization': request.form.get('organization', '').strip(),
             'role': request.form.get('role', 'student'),
-            'registration_date': request.form.get('registration_date') or None
+            'registration_date': request.form.get('registration_date') or None,
+            'photo_url': request.form.get('photo_url', '').strip()
         }
 
         if not data['full_name']:
@@ -85,12 +97,12 @@ def edit_resident(id):
             execute_update("""
                 UPDATE residents 
                 SET full_name=?, email=?, phone=?, organization=?, role=?,
-                    registration_date=?
+                    registration_date=?, photo_url=?
                 WHERE id=?
             """, (
                 data['full_name'], data['email'] or None,
                 data['phone'] or None, data['organization'] or None,
-                data['role'], data['registration_date'], id
+                data['role'], data['registration_date'], data['photo_url'] or None, id
             ))
             flash('Резидент успешно обновлён', 'success')
             return redirect(url_for('residents.list_residents'))
@@ -103,7 +115,8 @@ def edit_resident(id):
 @residents_bp.route('/delete/<int:id>', methods=['POST'])
 @login_required
 def delete_resident(id):
-    """Удаление резидента."""
+    if check_viewer():
+        return redirect(url_for('residents.list_residents'))
     try:
         execute_update("DELETE FROM residents WHERE id = ?", (id,))
         flash('Резидент успешно удалён', 'success')

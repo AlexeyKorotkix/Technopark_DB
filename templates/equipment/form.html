@@ -112,4 +112,28 @@
         </div>
     </div>
 </div>
+<div class="mb-3">
+    <label for="image_url" class="form-label">URL изображения (из интернета)</label>
+    <input type="url" class="form-control" id="image_url" name="image_url"
+           value="{{ equipment.image_url if equipment else '' }}"
+           placeholder="https://example.com/photo.jpg">
+    <div class="form-text">
+        Вставьте прямую ссылку на картинку (например, с unsplash.com, pexels.com или вашего сервера).
+        <span id="imagePreview" class="d-block mt-2"></span>
+    </div>
+</div>
+{% block scripts %}
+<script>
+// Живой предпросмотр изображения при вводе URL
+document.getElementById('image_url').addEventListener('input', function() {
+    var preview = document.getElementById('imagePreview');
+    var url = this.value.trim();
+    if (url) {
+        preview.innerHTML = '<img src="' + url + '" style="max-width:200px;max-height:150px;border-radius:8px;margin-top:8px;" onerror="this.style.display=\'none\';preview.innerHTML=\'<small class=\\\'text-danger\\\'>Не удалось загрузить изображение<\/small>\';">';
+    } else {
+        preview.innerHTML = '';
+    }
+});
+</script>
+{% endblock %}
 {% endblock %}

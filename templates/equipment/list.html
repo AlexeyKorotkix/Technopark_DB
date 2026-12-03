@@ -94,8 +94,21 @@
                 {% for eq in equipment_list %}
                 <tr>
                     <td>
-                        <a href="{{ url_for('equipment.view_equipment', id=eq.id) }}" class="fw-semibold text-decoration-none">
-                            {{ eq.name }}
+                        <a 
+						<td>
+    <div class="d-flex align-items-center">
+        {% if eq.image_url %}
+            <img src="{{ eq.image_url }}" alt="" class="equipment-thumb me-2">
+        {% else %}
+            <div class="equipment-thumb-placeholder me-2">
+                <i class="bi bi-image"></i>
+            </div>
+        {% endif %}
+        <a href="{{ url_for('equipment.view_equipment', id=eq.id) }}" class="fw-semibold text-decoration-none">
+            {{ eq.name }}
+        </a>
+    </div>
+</td>
                         </a>
                     </td>
                     <td><span class="text-muted small">{{ eq.category or '—' }}</span></td>

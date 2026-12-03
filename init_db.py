@@ -2,6 +2,11 @@
 """
 Скрипт инициализации базы данных SQLite.
 Создаёт таблицы, пользователей и заполняет тестовыми данными.
+
+Пользователи по умолчанию:
+  - admin / admin       (роль: admin — полный доступ)
+  - test_user / 123456  (роль: operator — базовые операции)
+  - viewer / viewer     (роль: viewer — только просмотр)
 """
 
 import os
@@ -40,7 +45,8 @@ def init_database():
         # Создаём пользователей по умолчанию
         users = [
             ('admin', 'admin', 'admin'),
-            ('test_user', '123456', 'operator')
+            ('test_user', '123456', 'operator'),
+            ('viewer', 'viewer', 'viewer')
         ]
         
         for username, password, role in users:
@@ -51,7 +57,7 @@ def init_database():
                     "INSERT INTO users (username, password_hash, role) VALUES (?, ?, ?)",
                     (username, password_hash, role)
                 )
-                print(f"[OK] Создан пользователь {username} (пароль: {password})")
+                print(f"[OK] Создан пользователь {username} (пароль: {password}, роль: {role})")
             else:
                 print(f"[INFO] Пользователь {username} уже существует")
 

@@ -1,20 +1,19 @@
 -- =====================================================================
--- schema.sql — нормализованная схема БД "Лаборатория технопарка"
--- Нормализация: 3НФ (убраны транзитивные зависимости)
--- Добавлены связи с таблицей users для отслеживания действий
+-- schema.sql — схема базы данных "СУБД для лаборатории технопарка"
+-- СУБД: SQLite (встроенная, не требует установки сервера)
 -- =====================================================================
 
 PRAGMA foreign_keys = ON;
 
 -- =====================================================================
--- Таблица 1: users (пользователи системы)
--- Создаём первой, т.к. на неё ссылаются другие таблицы
+-- Таблица 1: users (пользователи системы — для авторизации)
+-- Роли: admin (полный доступ), operator (базовые операции), viewer (только просмотр)
 -- =====================================================================
 CREATE TABLE IF NOT EXISTS users (
     id INTEGER PRIMARY KEY AUTOINCREMENT,
     username VARCHAR(50) UNIQUE NOT NULL,
     password_hash VARCHAR(255) NOT NULL,
-    role TEXT DEFAULT 'operator' CHECK(role IN ('admin', 'operator')),
+    role TEXT DEFAULT 'viewer' CHECK(role IN ('admin', 'operator', 'viewer')),
     created_at DATETIME DEFAULT CURRENT_TIMESTAMP
 );
 
@@ -26,9 +25,8 @@ CREATE TABLE IF NOT EXISTS laboratories (
     name VARCHAR(100) NOT NULL,
     location VARCHAR(200),
     description TEXT,
-    created_at DATETIME DEFAULT CURRENT_TIMESTAMP,
-    created_by INTEGER,  -- Кто создал запись (связь с users)
-    FOREIGN KEY (created_by) REFERENCES users(id) ON DELETE SET NULL
+    image_url TEXT,
+    created_at DATETIME DEFAULT CURRENT_TIMESTAMP
 );
 
 -- =====================================================================
@@ -40,15 +38,15 @@ CREATE TABLE IF NOT EXISTS rooms (
     laboratory_id INTEGER NOT NULL,
     capacity INTEGER,
     floor INTEGER,
-    created_by INTEGER,  -- Кто создал запись
-    FOREIGN KEY (laboratory_id) REFERENCES laboratories(id) ON DELETE CASCADE,
-    FOREIGN KEY (created_by) REFERENCES users(id) ON DELETE SET NULL
+    image_url TEXT,
+    FOREIGN KEY (laboratory_id) REFERENCES laboratories(id)
+        ON DELETE CASCADE ON UPDATE CASCADE
 );
 
 -- =====================================================================
 -- Таблица 4: equipment (оборудование)
--- НОРМАЛИЗАЦИЯ: убран laboratory_id (получается через room_id -> rooms)
--- Добавлены поля created_by, updated_by для отслеживания действий
+-- СТАРАЯ СТРУКТУРА: содержит laboratory_id напрямую
+-- ДОБАВЛЕНО: image_url для хранения URL изображения
 -- =====================================================================
 CREATE TABLE IF NOT EXISTS equipment (
     id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -60,18 +58,17 @@ CREATE TABLE IF NOT EXISTS equipment (
     purchase_price NUMERIC(10, 2),
     status TEXT DEFAULT 'available' CHECK(status IN ('available', 'in_use', 'maintenance', 'decommissioned')),
     room_id INTEGER,
+    laboratory_id INTEGER,
     notes TEXT,
-    created_at DATETIME DEFAULT CURRENT_TIMESTAMP,
-    updated_at DATETIME DEFAULT CURRENT_TIMESTAMP,
-    created_by INTEGER,   -- Кто добавил оборудование
-    updated_by INTEGER,   -- Кто последний редактировал
-    FOREIGN KEY (room_id) REFERENCES rooms(id) ON DELETE SET NULL,
-    FOREIGN KEY (created_by) REFERENCES users(id) ON DELETE SET NULL,
-    FOREIGN KEY (updated_by) REFERENCES users(id) ON DELETE SET NULL
+    image_url TEXT,
+    FOREIGN KEY (room_id) REFERENCES rooms(id)
+        ON DELETE SET NULL ON UPDATE CASCADE,
+    FOREIGN KEY (laboratory_id) REFERENCES laboratories(id)
+        ON DELETE SET NULL ON UPDATE CASCADE
 );
 
 -- =====================================================================
--- Таблица 5: residents (резиденты)
+-- Таблица 5: residents (резиденты/посетители)
 -- =====================================================================
 CREATE TABLE IF NOT EXISTS residents (
     id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -81,13 +78,11 @@ CREATE TABLE IF NOT EXISTS residents (
     organization VARCHAR(150),
     role TEXT DEFAULT 'student' CHECK(role IN ('student', 'researcher', 'engineer', 'manager')),
     registration_date DATE DEFAULT (DATE('now')),
-    registered_by INTEGER,  -- Кто зарегистрировал резидента
-    FOREIGN KEY (registered_by) REFERENCES users(id) ON DELETE SET NULL
+    photo_url TEXT
 );
 
 -- =====================================================================
 -- Таблица 6: equipment_usage (использование оборудования)
--- Добавлены поля issued_by, returned_by для отслеживания кто выдал/принял
 -- =====================================================================
 CREATE TABLE IF NOT EXISTS equipment_usage (
     id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -97,12 +92,10 @@ CREATE TABLE IF NOT EXISTS equipment_usage (
     end_datetime DATETIME,
     purpose TEXT,
     status TEXT DEFAULT 'active' CHECK(status IN ('active', 'completed', 'cancelled')),
-    issued_by INTEGER,    -- Кто выдал оборудование
-    returned_by INTEGER,  -- Кто принял возврат
-    FOREIGN KEY (equipment_id) REFERENCES equipment(id) ON DELETE CASCADE,
-    FOREIGN KEY (resident_id) REFERENCES residents(id) ON DELETE CASCADE,
-    FOREIGN KEY (issued_by) REFERENCES users(id) ON DELETE SET NULL,
-    FOREIGN KEY (returned_by) REFERENCES users(id) ON DELETE SET NULL
+    FOREIGN KEY (equipment_id) REFERENCES equipment(id)
+        ON DELETE CASCADE ON UPDATE CASCADE,
+    FOREIGN KEY (resident_id) REFERENCES residents(id)
+        ON DELETE CASCADE ON UPDATE CASCADE
 );
 
 -- =====================================================================
@@ -110,8 +103,27 @@ CREATE TABLE IF NOT EXISTS equipment_usage (
 -- =====================================================================
 CREATE INDEX IF NOT EXISTS idx_equipment_status ON equipment(status);
 CREATE INDEX IF NOT EXISTS idx_equipment_category ON equipment(category);
+CREATE INDEX IF NOT EXISTS idx_equipment_laboratory ON equipment(laboratory_id);
 CREATE INDEX IF NOT EXISTS idx_equipment_room ON equipment(room_id);
 CREATE INDEX IF NOT EXISTS idx_residents_full_name ON residents(full_name);
 CREATE INDEX IF NOT EXISTS idx_usage_status ON equipment_usage(status);
 CREATE INDEX IF NOT EXISTS idx_usage_equipment ON equipment_usage(equipment_id);
 CREATE INDEX IF NOT EXISTS idx_usage_resident ON equipment_usage(resident_id);
+
+-- =====================================================================
+-- Таблица 7: equipment_sources (источники информации по оборудованию)
+-- Хранит ссылки на документацию, статьи, методички, видео по оборудованию
+-- =====================================================================
+CREATE TABLE IF NOT EXISTS equipment_sources (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    equipment_id INTEGER NOT NULL,
+    title VARCHAR(200) NOT NULL,
+    url TEXT NOT NULL,
+    description TEXT,
+    source_type TEXT DEFAULT 'article' CHECK(source_type IN ('documentation', 'article', 'video', 'method', 'other')),
+    added_at DATETIME DEFAULT CURRENT_TIMESTAMP,
+    FOREIGN KEY (equipment_id) REFERENCES equipment(id)
+        ON DELETE CASCADE ON UPDATE CASCADE
+);
+
+CREATE INDEX IF NOT EXISTS idx_sources_equipment ON equipment_sources(equipment_id);

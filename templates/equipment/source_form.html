@@ -1,0 +1,62 @@
+{% extends "base.html" %}
+{% block title %}{{ 'Редактировать' if action == 'edit' else 'Добавить' }} источник{% endblock %}
+
+{% block content %}
+<div class="row justify-content-center">
+    <div class="col-md-8">
+        <div class="card border-0 shadow-sm">
+            <div class="card-header bg-white">
+                <h4 class="mb-0">
+                    <i class="bi bi-book"></i>
+                    {{ 'Редактировать' if action == 'edit' else 'Добавить' }} источник
+                    <small class="text-muted">для «{{ equipment.name }}»</small>
+                </h4>
+            </div>
+            <div class="card-body">
+                <form method="POST">
+                    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+
+                    <div class="mb-3">
+                        <label for="title" class="form-label">Название источника <span class="text-danger">*</span></label>
+                        <input type="text" class="form-control" id="title" name="title"
+                               value="{{ source.title if source else '' }}" required>
+                    </div>
+
+                    <div class="mb-3">
+                        <label for="url" class="form-label">URL-ссылка <span class="text-danger">*</span></label>
+                        <input type="url" class="form-control" id="url" name="url"
+                               value="{{ source.url if source else '' }}" 
+                               placeholder="https://example.com" required>
+                    </div>
+
+                    <div class="mb-3">
+                        <label for="source_type" class="form-label">Тип источника</label>
+                        <select class="form-select" id="source_type" name="source_type">
+                            {% set current_type = source.source_type if source else 'article' %}
+                            <option value="documentation" {% if current_type == 'documentation' %}selected{% endif %}>Документация</option>
+                            <option value="method" {% if current_type == 'method' %}selected{% endif %}>Методичка</option>
+                            <option value="article" {% if current_type == 'article' %}selected{% endif %}>Статья</option>
+                            <option value="video" {% if current_type == 'video' %}selected{% endif %}>Видео</option>
+                            <option value="other" {% if current_type == 'other' %}selected{% endif %}>Другое</option>
+                        </select>
+                    </div>
+
+                    <div class="mb-3">
+                        <label for="description" class="form-label">Описание</label>
+                        <textarea class="form-control" id="description" name="description" rows="3">{{ source.description if source else '' }}</textarea>
+                    </div>
+
+                    <div class="d-flex justify-content-between">
+                        <a href="{{ url_for('equipment.view_equipment', id=equipment.id) }}#sources" class="btn btn-secondary">
+                            <i class="bi bi-arrow-left"></i> Назад
+                        </a>
+                        <button type="submit" class="btn btn-primary">
+                            <i class="bi bi-check-circle"></i> Сохранить
+                        </button>
+                    </div>
+                </form>
+            </div>
+        </div>
+    </div>
+</div>
+{% endblock %}

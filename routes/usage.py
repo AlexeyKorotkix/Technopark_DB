@@ -1,25 +1,26 @@
 ﻿# -*- coding: utf-8 -*-
 """
 Модуль учёта использования оборудования.
-Позволяет выдавать оборудование резидентам и возвращать его обратно.
-При возврате автоматически меняется статус оборудования на 'available'.
 """
 
 from datetime import datetime
 from flask import Blueprint, render_template, request, redirect, url_for, flash
 from flask_login import login_required, current_user
-from database.db import execute_query, execute_insert, execute_update, get_db
+from database.db import execute_query, get_db
 
 usage_bp = Blueprint('usage', __name__, url_prefix='/usage')
+
+
+def check_viewer():
+    if current_user.role == 'viewer':
+        flash('У вас нет прав для изменения данных (режим только для чтения)', 'warning')
+        return True
+    return False
 
 
 @usage_bp.route('/')
 @login_required
 def list_usage():
-    """
-    Отображает список всех выдач оборудования.
-    Поддерживает фильтрацию по статусу, резиденту и оборудованию.
-    """
     status = request.args.get('status', '').strip()
     resident_id = request.args.get('resident_id', type=int)
     equipment_id = request.args.get('equipment_id', type=int)
@@ -48,7 +49,6 @@ def list_usage():
 
     usage_list = execute_query(base_query, params)
 
-    # Списки для фильтров
     residents = execute_query("SELECT id, full_name FROM residents ORDER BY full_name")
     equipment = execute_query("SELECT id, name FROM equipment ORDER BY name")
 
@@ -68,11 +68,10 @@ def list_usage():
 @usage_bp.route('/issue', methods=['GET', 'POST'])
 @login_required
 def issue_equipment():
-    """
-    Форма выдачи оборудования резиденту.
-    В списке оборудования показываются только единицы со статусом 'available'.
-    """
-    # Только доступное оборудование
+    """Форма выдачи оборудования резиденту."""
+    if check_viewer():
+        return redirect(url_for('usage.list_usage'))
+
     available_equipment = execute_query("""
         SELECT id, name, serial_number, category 
         FROM equipment 
@@ -88,7 +87,6 @@ def issue_equipment():
         end_datetime = request.form.get('end_datetime') or None
         purpose = request.form.get('purpose', '').strip()
 
-        # Валидация
         if not equipment_id or not resident_id or not start_datetime:
             flash('Необходимо выбрать оборудование, резидента и указать дату начала', 'danger')
             return render_template(
@@ -101,21 +99,16 @@ def issue_equipment():
         try:
             db = get_db()
             with db.cursor() as cursor:
-                # Создаём запись о выдаче (с указанием кто выдал)
                 cursor.execute("""
                     INSERT INTO equipment_usage 
-                    (equipment_id, resident_id, start_datetime, end_datetime, purpose, status, issued_by)
-                    VALUES (?, ?, ?, ?, ?, 'active', ?)
-                """, (equipment_id, resident_id, start_datetime, end_datetime, purpose or None, current_user.id))
-
-                # Меняем статус оборудования на 'in_use'
+                    (equipment_id, resident_id, start_datetime, end_datetime, purpose, status)
+                    VALUES (?, ?, ?, ?, ?, 'active')
+                """, (equipment_id, resident_id, start_datetime, end_datetime, purpose or None))
                 cursor.execute(
                     "UPDATE equipment SET status = 'in_use' WHERE id = ?",
                     (equipment_id,)
                 )
-                # Коммитим транзакцию
                 db.commit()
-
             flash('Оборудование успешно выдано', 'success')
             return redirect(url_for('usage.list_usage'))
         except Exception as e:
@@ -133,14 +126,12 @@ def issue_equipment():
 @usage_bp.route('/return/<int:id>', methods=['POST'])
 @login_required
 def return_equipment(id):
-    """
-    Возврат оборудования — закрывает запись использования.
-    Автоматически меняет статус оборудования на 'available'.
-    """
+    """Возврат оборудования."""
+    if check_viewer():
+        return redirect(url_for('usage.list_usage'))
     try:
         db = get_db()
         with db.cursor() as cursor:
-            # Получаем ID оборудования из записи
             cursor.execute(
                 "SELECT equipment_id, status FROM equipment_usage WHERE id = ?",
                 (id,)
@@ -155,20 +146,17 @@ def return_equipment(id):
                 flash('Эта запись уже закрыта', 'warning')
                 return redirect(url_for('usage.list_usage'))
 
-            # Устанавливаем дату возврата, меняем статус записи и сохраняем кто принял
             cursor.execute("""
                 UPDATE equipment_usage 
-                SET end_datetime = ?, status = 'completed', returned_by = ?
+                SET end_datetime = ?, status = 'completed'
                 WHERE id = ?
-            """, (datetime.now().strftime('%Y-%m-%d %H:%M:%S'), current_user.id, id))
+            """, (datetime.now().strftime('%Y-%m-%d %H:%M:%S'), id))
 
-            # Возвращаем оборудованию статус 'available'
             cursor.execute(
                 "UPDATE equipment SET status = 'available' WHERE id = ?",
                 (row['equipment_id'],)
             )
             db.commit()
-
         flash('Оборудование успешно возвращено', 'success')
     except Exception as e:
         db.rollback()
